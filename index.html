@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simple PRF</title>
+  <style>
+    :root { --bg:#f8fafc; --card:#fff; --border:#e2e8f0; --text:#0f172a; --muted:#64748b; --primary:#4f46e5; }
+    *{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial,sans-serif}
+    body{margin:0;background:var(--bg);color:var(--text)}
+    .container{max-width:880px;margin:0 auto;padding:24px}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:16px}
+    h1{margin:.2rem 0 1rem 0}
+    label{display:block;font-size:.9rem;font-weight:600;margin-bottom:6px}
+    .req{color:#ef4444}
+    input[type="text"],input[type="number"],input[type="date"],input[type="email"],select,textarea{
+      width:100%;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fff;
+    }
+    textarea{min-height:96px}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    .hint{margin:4px 0 0 0;color:var(--muted);font-size:.8rem}
+    .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    button{border:1px solid var(--border);background:#fff;padding:10px 14px;border-radius:12px;cursor:pointer}
+    .primary{background:var(--primary);border-color:var(--primary);color:#fff}
+    .right{margin-left:auto}
+    .error{color:#b91c1c;font-size:.8rem;margin-top:4px}
+    .badge{font-size:.75rem;color:var(--muted)}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card" style="display:flex;gap:12px;align-items:center">
+      <div style="width:48px;height:48px;border:1px solid var(--border);border-radius:12px;display:grid;place-items:center">✚</div>
+      <div>
+        <h1>Patient Report Form</h1>
+        <div class="badge">Vanilla JS · Firestore: <code>prfs</code></div>
+      </div>
+      <div class="right badge" id="authStatus">Auth: not connected</div>
+    </div>
+
+    <div class="card actions">
+      <button class="primary" id="submitBtn">Submit to Firebase</button>
+      <button id="printBtn">Print</button>
+      <button id="exportBtn">Export JSON</button>
+      <button id="resetBtn">Reset</button>
+      <div class="right badge">Autosaved: <span id="savedAt">—</span></div>
+    </div>
+
+    <form id="prfForm">
+      <div class="card">
+        <label>1. Call sign: <span class="req">*</span></label>
+        <select id="callSign">
+          <option value="">— Select —</option>
+          <option>Simulation</option>
+          <option>HMCAS-201</option>
+          <option>HMCAS-203</option>
+          <option>HMCAS-205</option>
+        </select>
+        <div class="error" data-err="callSign"></div>
+      </div>
+
+      <div class="card">
+        <label>2. Has <b>Clinical Reachback</b> been utilized? <span class="req">*</span></label>
+        <select id="clinicalReachback">
+          <option value="">— Select —</option>
+          <option>No</option>
+          <option>Yes</option>
+        </select>
+        <div class="error" data-err="clinicalReachback"></div>
+      </div>
+
+      <div class="card">
+        <label>3. Previously seen patient or New Patient: <span class="req">*</span></label>
+        <label><input type="radio" name="patientType" value="New Patient"> New Patient</label>
+        <label><input type="radio" name="patientType" value="Previously seen patient"> Previously seen patient</label>
+        <div class="error" data-err="patientType"></div>
+      </div>
+
+      <div class="card">
+        <label>4. Location: <span class="req">*</span></label>
+        <div class="hint">G1, G2, etc.</div>
+        <input type="text" id="location" placeholder="Enter location" />
+        <div class="error" data-err="location"></div>
+      </div>
+
+      <div class="card">
+        <label>5. Client or Staff? <span class="req">*</span></label>
+        <div class="row">
+          <label><input type="radio" name="clientOrStaff" value="Client"> Client</label>
+          <label><input type="radio" name="clientOrStaff" value="Staff of Client"> Staff of Client</label>
+          <label><input type="radio" name="clientOrStaff" value="Simulation"> Simulation</label>
+          <label><input type="radio" name="clientOrStaff" value="Other"> Other</label>
+        </div>
+        <div class="error" data-err="clientOrStaff"></div>
+      </div>
+
+      <div class="card row">
+        <div>
+          <label>6. Date Patient Seen <span class="req">*</span></label>
+          <input type="date" id="dateSeen" />
+          <div class="error" data-err="dateSeen"></div>
+        </div>
+        <div>
+          <label>7. Time <span class="req">*</span></label>
+          <div class="hint">24Hr format numbers only e.g., 1315</div>
+          <input type="text" id="timeHHMM" placeholder="1315" />
+          <div class="error" data-err="timeHHMM"></div>
+        </div>
+      </div>
+
+      <div class="card row">
+        <div>
+          <label>8. Age <span class="req">*</span></label>
+          <input type="number" id="age" min="0" placeholder="Years" />
+          <div class="error" data-err="age"></div>
+        </div>
+        <div>
+          <label>9. Gender <span class="req">*</span></label>
+          <label><input type="radio" name="gender" value="Male"> Male</label>
+          <label style="margin-left:16px"><input type="radio" name="gender" value="Female"> Female</label>
+          <div class="error" data-err="gender"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <label>10. Past Medical History:</label>
+        <textarea id="pmh" placeholder="Enter PMH"></textarea>
+      </div>
+
+      <div class="card">
+        <label>11. Presenting complaint: <span class="req">*</span></label>
+        <textarea id="presentingComplaint" placeholder="Patient's own words and history of presenting complaint"></textarea>
+        <div class="error" data-err="presentingComplaint"></div>
+      </div>
+
+      <div class="card">
+        <label>12. Signs, symptoms and findings on examination: <span class="req">*</span></label>
+        <textarea id="findings" placeholder="Document structured exam findings"></textarea>
+        <div class="error" data-err="findings"></div>
+      </div>
+
+      <div class="card">
+        <label>13. Provisional Dx: <span class="req">*</span></label>
+        <textarea id="provisionalDx"></textarea>
+        <div class="error" data-err="provisionalDx"></div>
+      </div>
+
+      <div class="card">
+        <label>14. Treatment: <span class="req">*</span></label>
+        <textarea id="treatment"></textarea>
+        <div class="error" data-err="treatment"></div>
+      </div>
+
+      <!-- Email copy option -->
+      <div class="card">
+        <label>Would you like a copy of this PRF emailed to you?</label>
+        <label><input type="checkbox" id="emailCopy" /> Email me a copy</label>
+        <div style="margin-top:8px">
+          <label>Your email address</label>
+          <input type="email" id="email" placeholder="name@example.com" />
+          <div class="error" data-err="email"></div>
+        </div>
+        <div class="error" style="margin-top:6px;color:#64748b">
+          * Do not use a shared device/email if this contains sensitive information.
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <script type="module">
+    // Firebase via CDN (no build tools)
+    import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+
+    // --- YOUR FIREBASE CONFIG ---
+    const firebaseConfig = {
+      apiKey: "AIzaSyAR4ly6fjOg6H1OAJNxq3NELytxix2W9gw",
+      authDomain: "prf-sot.firebaseapp.com",
+      projectId: "prf-sot",
+    };
+
+    const STORAGE_KEY = "simple_prf_autosave_v1";
+
+    const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const auth = getAuth(app);
+
+    // helpers
+    const checked = id => (document.getElementById(id)?.checked ?? false);
+    function getRadio(name) {
+      const el = document.querySelector(`input[name="${name}"]:checked`);
+      return el ? el.value : "";
+    }
+    function setRadio(name, value) {
+      const el = document.querySelector(`input[name="${name}"][value="${value}"]`);
+      if (el) el.checked = true;
+    }
+    function val(id){ return (document.getElementById(id)?.value ?? "").trim(); }
+    function setVal(id, v){ const el = document.getElementById(id); if (el) el.value = v ?? ""; }
+    function showErr(key, msg){ const el = document.querySelector(`[data-err="${key}"]`); if (el) el.textContent = msg || ""; }
+
+    // auth indicator
+    const authStatus = document.getElementById("authStatus");
+    onAuthStateChanged(auth, (u) => {
+      if (u) authStatus.textContent = "Auth: anonymous:" + u.uid.slice(0,6) + "…";
+      else signInAnonymously(auth).catch(e => console.error(e));
+    });
+
+    // load autosave
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw){
+        const d = JSON.parse(raw);
+        setVal("callSign", d.callSign);
+        setVal("clinicalReachback", d.clinicalReachback);
+        setRadio("patientType", d.patientType);
+        setVal("location", d.location);
+        setRadio("clientOrStaff", d.clientOrStaff);
+        setVal("dateSeen", d.dateSeen);
+        setVal("timeHHMM", d.timeHHMM);
+        setVal("age", d.age);
+        setRadio("gender", d.gender);
+        setVal("pmh", d.pmh);
+        setVal("presentingComplaint", d.presentingComplaint);
+        setVal("findings", d.findings);
+        setVal("provisionalDx", d.provisionalDx);
+        setVal("treatment", d.treatment);
+        // email fields (if previously saved)
+        if (d.emailCopy) document.getElementById("emailCopy").checked = true;
+        setVal("email", d.email);
+      }
+    }catch{}
+
+    // collect
+    function collect(){
+      return {
+        callSign: val("callSign"),
+        clinicalReachback: val("clinicalReachback"),
+        patientType: getRadio("patientType"),
+        location: val("location"),
+        clientOrStaff: getRadio("clientOrStaff"),
+        dateSeen: val("dateSeen"),
+        timeHHMM: val("timeHHMM"),
+        age: val("age"),
+        gender: getRadio("gender"),
+        pmh: val("pmh"),
+        presentingComplaint: val("presentingComplaint"),
+        findings: val("findings"),
+        provisionalDx: val("provisionalDx"),
+        treatment: val("treatment"),
+        // new
+        emailCopy: checked("emailCopy"),
+        email: val("email"),
+      };
+    }
+
+    // autosave
+    const savedAtEl = document.getElementById("savedAt");
+    function saveDraft(){
+      const data = collect();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      savedAtEl.textContent = new Date().toLocaleString();
+    }
+    document.getElementById("prfForm").addEventListener("input", () => {
+      clearTimeout(window.__saveTimer);
+      window.__saveTimer = setTimeout(saveDraft, 300);
+    });
+
+    // validation
+    function validate(d){
+      const req = ["callSign","clinicalReachback","patientType","location","clientOrStaff","dateSeen","timeHHMM","age","gender","presentingComplaint","findings","provisionalDx","treatment"];
+      let ok = true;
+      req.forEach(k => showErr(k, ""));
+      showErr("email", "");
+
+      for(const k of req){
+        if(!String(d[k]||"").trim()){ showErr(k, "Required"); ok = false; }
+      }
+      if(d.timeHHMM && !/^\d{3,4}$/.test(d.timeHHMM)){
+        showErr("timeHHMM", "Use 24-hr numbers, e.g., 1315");
+        ok = false;
+      }
+      if (d.emailCopy) {
+        const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email || "");
+        if (!emailOk) { showErr("email", "Enter a valid email to receive a copy"); ok = false; }
+      }
+      return ok;
+    }
+
+    // buttons
+    document.getElementById("printBtn").onclick = () => window.print();
+    document.getElementById("exportBtn").onclick = () => {
+      const blob = new Blob([JSON.stringify(collect(), null, 2)], {type:"application/json"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = "PRF_export.json"; a.click();
+      URL.revokeObjectURL(url);
+    };
+    document.getElementById("resetBtn").onclick = () => {
+      if(confirm("Clear all fields?")){
+        localStorage.removeItem(STORAGE_KEY);
+        location.reload();
+      }
+    };
+
+    document.getElementById("submitBtn").onclick = async () => {
+      const data = collect();
+      if(!validate(data)){ alert("Please fix highlighted errors before submitting."); return; }
+      try{
+        const payload = {
+          ...data,
+          caseKey: `PRF-${new Date().toISOString().slice(0,10)}-${Math.random().toString(36).slice(2,8)}`,
+          createdAt: serverTimestamp(),
+          schemaVersion: 1
+        };
+        const ref = await addDoc(collection(db, "prfs"), payload);
+        alert("Saved to Firebase! ID: " + ref.id);
+      }catch(err){
+        alert("Save failed: " + (err?.message || err));
+        console.error(err);
+      }
+    };
+  </script>
+</body>
+</html>
